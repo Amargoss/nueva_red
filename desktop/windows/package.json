@@ -1,0 +1,29 @@
+{
+  "name": "avi08-desktop",
+  "version": "1.0.0",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis msi"
+  },
+  "build": {
+    "appId": "com.avi08.assistant",
+    "productName": "AVI08 Assistant",
+    "publish": [{ "provider": "github" }],
+    "win": {
+      "target": ["nsis", "msi"],
+      "certificateFile": "${env.WINDOWS_CERT_FILE}",
+      "certificatePassword": "${env.WINDOWS_CERT_PASSWORD}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3",
+    "electron-updater": "^6.3.9"
+  }
+}

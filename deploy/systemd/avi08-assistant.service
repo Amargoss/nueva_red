@@ -1,0 +1,17 @@
+[Unit]
+Description=AVI08 Assistant API Service
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/avi08
+EnvironmentFile=/opt/avi08/assistant/.env
+ExecStart=/opt/avi08/.venv/bin/python /opt/avi08/main.py --mode api --host 0.0.0.0 --port 8000
+Restart=always
+RestartSec=3
+User=avi08
+Group=avi08
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

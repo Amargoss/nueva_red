@@ -1,0 +1,20 @@
+{
+  "name": "pdf_reader",
+  "description": "Extracts metadata from local PDF files.",
+  "entrypoint": "assistant.skills.pdf_reader.skill:PdfReaderSkill",
+  "version": "1.0.0",
+  "tags": [
+    "document",
+    "analysis"
+  ],
+  "permissions": [
+    "filesystem:read"
+  ],
+  "metrics": {
+    "latency_ms": 300,
+    "token_cost": 0.0005,
+    "success_rate": 0.92,
+    "compute_cost": 0.0003
+  },
+  "signature": "d47b54bd40379f584187cf8acd1c91be35334bb9f30da163a7da046548d18cb2"
+}

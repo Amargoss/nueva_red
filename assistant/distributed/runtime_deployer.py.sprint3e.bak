@@ -1,0 +1,74 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from assistant.distributed.federated_skill_registry import FederatedSkillRegistry
+from assistant.distributed.node_capability_map import NodeCapabilityMap
+from assistant.skills.marketplace.candidate_models import SkillCandidate, SkillVersion
+
+
+@dataclass(slots=True)
+class RuntimeDeployResult:
+    candidate_id: str
+    version: str
+    deployed_nodes: list[str]
+    failed_nodes: list[str]
+    success: bool
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+class RuntimeNodeDeployer:
+    """
+    Real node-side deployment adapter over capability map + federated registry.
+    """
+
+    def __init__(
+        self,
+        *,
+        capability_map: NodeCapabilityMap,
+        federated_registry: FederatedSkillRegistry,
+    ) -> None:
+        self.capability_map = capability_map
+        self.federated_registry = federated_registry
+
+    def deploy(
+        self,
+        *,
+        candidate: SkillCandidate,
+        version: SkillVersion,
+        target_node_ids: list[str],
+        state: str = "runtime_deployed",
+    ) -> RuntimeDeployResult:
+        deployed_nodes: list[str] = []
+        failed_nodes: list[str] = []
+        version_label = f"v{version.version_number}"
+
+        for node_id in target_node_ids:
+            updated = self.capability_map.set_capability_version(
+                node_id=node_id,
+                capability_name=candidate.candidate_id,
+                version=version_label,
+            )
+            if updated:
+                deployed_nodes.append(node_id)
+            else:
+                failed_nodes.append(node_id)
+
+        if deployed_nodes:
+            self.federated_registry.upsert(
+                candidate_id=candidate.candidate_id,
+                version=version_label,
+                nodes=deployed_nodes,
+                state=state,
+                metadata={"candidate_name": candidate.name},
+            )
+
+        return RuntimeDeployResult(
+            candidate_id=candidate.candidate_id,
+            version=version_label,
+            deployed_nodes=deployed_nodes,
+            failed_nodes=failed_nodes,
+            success=len(failed_nodes) == 0,
+            metadata={"state": state},
+        )

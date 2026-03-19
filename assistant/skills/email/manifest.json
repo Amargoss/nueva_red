@@ -1,0 +1,19 @@
+{
+  "name": "email",
+  "description": "Composes and sends transactional emails.",
+  "entrypoint": "assistant.skills.email.skill:EmailSkill",
+  "version": "1.0.0",
+  "tags": [
+    "communication"
+  ],
+  "permissions": [
+    "email:send"
+  ],
+  "metrics": {
+    "latency_ms": 400,
+    "token_cost": 0.001,
+    "success_rate": 0.95,
+    "compute_cost": 0.0005
+  },
+  "signature": "6913c70326bf65cce200b31c814a65463d3e45b1cc777b6b83f33a5e30044c35"
+}

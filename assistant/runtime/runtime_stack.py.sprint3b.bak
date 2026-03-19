@@ -1,0 +1,59 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from assistant.distributed.distributed_evolution_manager import DistributedEvolutionManager
+from assistant.distributed.runtime_deployer import RuntimeNodeDeployer
+from assistant.governance.evolution_governor import EvolutionGovernor
+from assistant.runtime.control_plane import RuntimeControlPlane
+from assistant.runtime.distributed_ops_stack import build_distributed_ops_components
+from assistant.runtime.evolution_scheduler import EvolutionScheduler
+from assistant.telemetry.operations_hub import OperationsHub
+
+
+@dataclass(slots=True)
+class RuntimeStack:
+    operations_hub: OperationsHub
+    capability_map: object
+    federated_registry: object
+    distributed_manager: DistributedEvolutionManager
+    runtime_deployer: RuntimeNodeDeployer
+    control_plane: RuntimeControlPlane
+    scheduler: EvolutionScheduler
+
+
+def build_runtime_stack(*, cognitive_kernel) -> RuntimeStack:
+    operations_hub = OperationsHub()
+
+    distributed = build_distributed_ops_components()
+
+    distributed_manager = DistributedEvolutionManager(
+        capability_map=distributed.capability_map,
+        federated_registry=distributed.federated_registry,
+    )
+
+    runtime_deployer = RuntimeNodeDeployer(
+        capability_map=distributed.capability_map,
+        federated_registry=distributed.federated_registry,
+    )
+
+    governor = EvolutionGovernor()
+
+    control_plane = RuntimeControlPlane(
+        cognitive_kernel=cognitive_kernel,
+        evolution_governor=governor,
+        distributed_evolution_manager=distributed_manager,
+        operations_hub=operations_hub,
+    )
+
+    scheduler = EvolutionScheduler(operations_hub=operations_hub)
+
+    return RuntimeStack(
+        operations_hub=operations_hub,
+        capability_map=distributed.capability_map,
+        federated_registry=distributed.federated_registry,
+        distributed_manager=distributed_manager,
+        runtime_deployer=runtime_deployer,
+        control_plane=control_plane,
+        scheduler=scheduler,
+    )

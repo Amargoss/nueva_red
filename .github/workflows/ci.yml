@@ -1,0 +1,47 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 3 * * *'
+
+jobs:
+  core-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r assistant/requirements.txt
+      - name: Run unit+integration+contract+e2e with coverage gate
+        run: |
+          python -m coverage run -m pytest tests/unit tests/integration tests/contract tests/e2e
+          python -m coverage report --include='assistant/interface/*,assistant/orchestrator/*,assistant/executor/*,assistant/security/*,assistant/memory/*,assistant/marketplace/*,assistant/scalability/*,assistant/governance/*' --fail-under=80
+
+  stress-tests:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    strategy:
+      matrix:
+        python-version: ["3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r assistant/requirements.txt
+      - name: Run load+chaos suites
+        run: |
+          pytest tests/load tests/chaos -q

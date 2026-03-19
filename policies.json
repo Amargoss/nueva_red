@@ -1,0 +1,20 @@
+{
+  "tenants": {
+    "default": {
+      "roles": {
+        "admin": {
+          "permissions": ["*"],
+          "allowed_skills": ["*"]
+        },
+        "user": {
+          "permissions": ["network:read", "filesystem:read", "email:send"],
+          "allowed_skills": ["web_search", "email", "pdf_reader"]
+        },
+        "viewer": {
+          "permissions": ["network:read"],
+          "allowed_skills": ["web_search"]
+        }
+      }
+    }
+  }
+}

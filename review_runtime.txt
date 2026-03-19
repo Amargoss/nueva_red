@@ -1,0 +1,127 @@
+from __future__ import annotations
+
+from assistant.audio.microphone_stream import MicrophoneStream
+from assistant.core.dialogue_manager import DialogueManager
+from assistant.core.pipeline_service import PipelineService
+from assistant.core.turn_manager import TurnManager
+from assistant.runtime.runtime_config import RuntimeConfig
+
+
+class ConversationRuntime:
+    def __init__(
+        self,
+        microphone_stream: MicrophoneStream,
+        pipeline: PipelineService,
+        dialogue_manager: DialogueManager,
+        turn_manager: TurnManager,
+    ) -> None:
+        self.microphone_stream = microphone_stream
+        self.pipeline = pipeline
+        self.dialogue_manager = dialogue_manager
+        self.turn_manager = turn_manager
+
+    def run_once(self, target_device_id: str = "notebook-speaker") -> dict | None:
+        self.turn_manager.start_turn()
+
+        try:
+            audio_bytes = self.microphone_stream.listen_once()
+            if not audio_bytes:
+                return None
+
+            result = self.pipeline.handle_audio(audio_bytes, target_device_id)
+
+            transcript = result.get("text", "").strip()
+            if len(transcript) < RuntimeConfig.min_transcript_length():
+                return None
+
+            self.dialogue_manager.record_user_message(result["text"])
+            self.dialogue_manager.record_assistant_message(result["response_text"])
+
+            return result
+        finally:
+            self.turn_manager.end_turn()
+from __future__ import annotations
+
+
+class PipelineService:
+    """
+    Pipeline cognitivo principal de AVI.
+    Orquesta percepción, planificación, acción y reflexión.
+    """
+
+    def __init__(
+        self,
+        stt_provider,
+        intent_detector,
+        planner,
+        action_service,
+        reflection_engine,
+        tts_provider,
+    ):
+        self.stt = stt_provider
+        self.intent_detector = intent_detector
+        self.planner = planner
+        self.action_service = action_service
+        self.reflection = reflection_engine
+        self.tts = tts_provider
+
+    def handle_audio(self, audio_chunk, target_device_id: str):
+        text = self.stt.transcribe(audio_chunk)
+
+        intent_result = self.intent_detector.detect(text)
+        plan = self.planner.plan(intent_result.intent, intent_result.entities)
+
+        action_result = None
+
+        if "respond" in plan.steps and intent_result.intent != "conversation":
+            action_result = self.action_service.handle_text(text, target_device_id)
+
+        response_text = self._build_response_text(
+            text=text,
+            intent=intent_result.intent,
+            plan_steps=plan.steps,
+            action_result=action_result,
+        )
+
+        reviewed_response = self.reflection.review(response_text)
+        audio_response = self.tts.synthesize(reviewed_response)
+
+        return {
+            "text": text,
+            "intent": intent_result.intent,
+            "plan": plan.steps,
+            "action_result": action_result,
+            "response_text": reviewed_response,
+            "audio_response": audio_response,
+        }
+
+    def _build_response_text(
+        self,
+        text: str,
+        intent: str,
+        plan_steps: list[str],
+        action_result: dict | None,
+    ) -> str:
+        if intent == "conversation":
+            return f"Te escuché decir: {text}"
+
+        if action_result and action_result.get("success"):
+            return f"Acción completada para la intención '{intent}'."
+
+        if action_result and not action_result.get("success"):
+            return f"No se pudo completar la acción para la intención '{intent}'."
+
+        return f"Procesado: {text}"
+from __future__ import annotations
+
+
+class SkillRouter:
+    def route(self, intent: str, confidence: float = 0.0) -> str:
+        mapping = {
+            "research": "web_search",
+            "email": "email",
+            "document": "pdf_reader",
+        }
+        if confidence < 0.1:
+            return "web_search"
+        return mapping.get(intent, "web_search")

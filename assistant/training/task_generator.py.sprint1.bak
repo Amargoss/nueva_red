@@ -1,0 +1,5 @@
+from __future__ import annotations
+
+from assistant.learning.task_generator import TaskGenerator
+
+__all__ = ["TaskGenerator"]
