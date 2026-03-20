@@ -18,7 +18,7 @@ class RuntimeControlPlane:
     Real runtime control plane.
 
     Responsibilities:
-    - route live requests into the cognitive kernel
+    - route live requests into the supervisor-governed cognitive kernel path
     - govern distributed deployment decisions
     - emit operational telemetry
     """

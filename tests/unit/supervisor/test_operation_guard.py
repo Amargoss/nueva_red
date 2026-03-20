@@ -2,7 +2,7 @@ from assistant.authorization.operation_guard import (
     AuthorizationStatus,
     OperationGuard,
 )
-from assistant.authorization.permission_models import AuthorizationLevel
+from assistant.authorization.permission_models import ApprovalPolicy, AuthorizationLevel
 from assistant.authorization.role_models import UserRole
 
 
@@ -71,3 +71,35 @@ def test_level_3_is_allowed_for_admin_owner_with_explicit_approval() -> None:
 
     assert decision.allowed is True
     assert decision.status == AuthorizationStatus.ALLOWED
+
+
+def test_owner_approval_policy_blocks_non_owner_even_on_lower_level() -> None:
+    guard = OperationGuard()
+
+    decision = guard.evaluate(
+        user_role=UserRole.ADMIN,
+        required_level=AuthorizationLevel.LEVEL_2,
+        approval_granted=True,
+        approval_policy=ApprovalPolicy.REQUIRE_OWNER_APPROVAL,
+        operation_name="python_exec",
+    )
+
+    assert decision.allowed is False
+    assert decision.status == AuthorizationStatus.FORBIDDEN
+    assert decision.approval_policy == ApprovalPolicy.REQUIRE_OWNER_APPROVAL
+
+
+def test_forbidden_policy_is_rejected_immediately() -> None:
+    guard = OperationGuard()
+
+    decision = guard.evaluate(
+        user_role=UserRole.ADMIN_OWNER,
+        required_level=AuthorizationLevel.LEVEL_1,
+        approval_granted=True,
+        approval_policy=ApprovalPolicy.FORBIDDEN,
+        operation_name="dangerous_tool",
+    )
+
+    assert decision.allowed is False
+    assert decision.status == AuthorizationStatus.FORBIDDEN
+    assert "forbidden" in decision.reason.lower()

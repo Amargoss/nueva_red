@@ -5,6 +5,7 @@ from hashlib import sha256
 import json
 import time
 from pathlib import Path
+from typing import Any
 
 
 @dataclass
@@ -58,3 +59,88 @@ class ImmutableAuditLogger:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
         self._last_hash = h
         return h
+
+    def log_local_operation(
+        self,
+        *,
+        request_id: str,
+        actor: str,
+        operation_name: str,
+        status: str,
+        details: dict[str, Any],
+        tenant_id: str = "default",
+    ) -> str:
+        return self.log(
+            request_id=request_id,
+            tenant_id=tenant_id,
+            actor=actor,
+            action=f"local.{operation_name}",
+            status=status,
+            details=details,
+        )
+
+    def log_tool_execution(
+        self,
+        *,
+        request_id: str,
+        actor: str,
+        tool_name: str,
+        status: str,
+        details: dict[str, Any],
+        tenant_id: str = "default",
+    ) -> str:
+        return self.log(
+            request_id=request_id,
+            tenant_id=tenant_id,
+            actor=actor,
+            action=f"tool.{tool_name}",
+            status=status,
+            details=details,
+        )
+
+
+class InMemoryAuditLogger:
+    def __init__(self) -> None:
+        self.events: list[dict[str, Any]] = []
+
+    def log_local_operation(
+        self,
+        *,
+        request_id: str,
+        actor: str,
+        operation_name: str,
+        status: str,
+        details: dict[str, Any],
+        tenant_id: str = "default",
+    ) -> str:
+        record = {
+            "request_id": request_id,
+            "tenant_id": tenant_id,
+            "actor": actor,
+            "action": f"local.{operation_name}",
+            "status": status,
+            "details": details,
+        }
+        self.events.append(record)
+        return f"memory-audit-{len(self.events)}"
+
+    def log_tool_execution(
+        self,
+        *,
+        request_id: str,
+        actor: str,
+        tool_name: str,
+        status: str,
+        details: dict[str, Any],
+        tenant_id: str = "default",
+    ) -> str:
+        record = {
+            "request_id": request_id,
+            "tenant_id": tenant_id,
+            "actor": actor,
+            "action": f"tool.{tool_name}",
+            "status": status,
+            "details": details,
+        }
+        self.events.append(record)
+        return f"memory-audit-{len(self.events)}"

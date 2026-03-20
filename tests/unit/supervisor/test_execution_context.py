@@ -24,9 +24,10 @@ def test_execution_context_adds_audit_entries() -> None:
     context = ExecutionContext(request=build_request())
 
     context.add_audit("request.normalized")
-    context.add_audit("mission.classified")
+    context.add_audit("mission.classified", mission_type="chat")
 
     assert context.audit_log == ["request.normalized", "mission.classified"]
+    assert context.audit_entries[1].details["mission_type"] == "chat"
 
 
 def test_execution_context_rejects_empty_audit_entries() -> None:
@@ -46,6 +47,7 @@ def test_execution_context_returns_latest_result_for_agent() -> None:
         AgentTaskResult(
             task_id="t1",
             agent_id="writer_agent",
+            role="writer",
             success=True,
             content="primer borrador",
             payload={},
@@ -56,6 +58,7 @@ def test_execution_context_returns_latest_result_for_agent() -> None:
         AgentTaskResult(
             task_id="t2",
             agent_id="writer_agent",
+            role="writer",
             success=True,
             content="respuesta final",
             payload={},

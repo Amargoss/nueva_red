@@ -13,7 +13,6 @@ class AuthorizationGate:
         self.guard = OperationGuard()
 
     def evaluate(self, context: ExecutionContext) -> None:
-
         if context.policy is None:
             raise RuntimeError("Execution policy must exist before authorization.")
 
@@ -24,4 +23,13 @@ class AuthorizationGate:
         )
 
         context.authorization_decision = decision
-        context.add_audit("authorization.checked")
+        context.requires_approval = decision.status.value == "needs_explicit_approval"
+        context.add_audit(
+            "authorization.checked",
+            allowed=decision.allowed,
+            status=decision.status.value,
+            required_level=decision.required_level.value,
+        )
+
+    def check(self, context: ExecutionContext) -> None:
+        self.evaluate(context)

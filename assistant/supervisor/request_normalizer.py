@@ -42,7 +42,6 @@ class RequestNormalizer:
         )
 
         context = ExecutionContext(request=request)
-        context.add_audit("request.normalized")
+        context.add_audit("request.normalized", source=source)
 
         return context
-

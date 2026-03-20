@@ -8,11 +8,13 @@ from assistant.planning.planner import LegacyPlanningAdapter, Planner
 
 class KernelScheduler:
     """
-    Real kernel scheduler.
+    Scheduler for the subordinate cognitive worker layer.
 
     Priority:
-    1. Supervisor route if it decides to answer directly.
-    2. Official planner route otherwise.
+    1. Respect a supervisor-owned route when it decides directly.
+    2. Fall back to the official planner route otherwise.
+
+    This scheduler is execution support, not an alternative executive authority.
     """
 
     def __init__(

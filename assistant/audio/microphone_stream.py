@@ -3,13 +3,19 @@ from __future__ import annotations
 import io
 import wave
 
-import sounddevice as sd
-
 from assistant.runtime.runtime_config import RuntimeConfig
 
 
 class MicrophoneStream:
+    def _sounddevice(self):
+        try:
+            import sounddevice as sd  # type: ignore
+        except ModuleNotFoundError as exc:  # pragma: no cover - environment dependent
+            raise RuntimeError("sounddevice is not installed") from exc
+        return sd
+
     def listen_once(self) -> bytes | None:
+        sd = self._sounddevice()
         device_index = RuntimeConfig.microphone_device_index()
         sample_rate = RuntimeConfig.microphone_sample_rate() or 16000
         duration_seconds = RuntimeConfig.phrase_time_limit_seconds()
@@ -41,6 +47,7 @@ class MicrophoneStream:
             raise RuntimeError(f"No se pudo grabar desde el micrófono: {exc}") from exc
 
     def list_microphones(self) -> list[str]:
+        sd = self._sounddevice()
         devices = sd.query_devices()
         result = []
 

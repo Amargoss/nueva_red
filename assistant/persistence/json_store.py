@@ -8,7 +8,7 @@ from typing import Any
 
 class JsonStore:
     """
-    Simple persistent JSON store for production hardening.
+    Simple persistent JSON store with record helpers.
     """
 
     def __init__(self, file_path: str | Path) -> None:
@@ -37,3 +37,30 @@ class JsonStore:
         items = self.load()
         items.append(item)
         self.save(items)
+
+    def upsert(self, record_id: str, payload: dict[str, Any]) -> None:
+        items = self.load()
+        for index, item in enumerate(items):
+            if item.get("memory_id") == record_id:
+                items[index] = payload
+                self.save(items)
+                return
+        items.append(payload)
+        self.save(items)
+
+    def get(self, record_id: str) -> dict[str, Any] | None:
+        for item in self.load():
+            if item.get("memory_id") == record_id:
+                return item
+        return None
+
+    def all(self) -> list[dict[str, Any]]:
+        return self.load()
+
+    def delete(self, record_id: str) -> bool:
+        items = self.load()
+        kept = [item for item in items if item.get("memory_id") != record_id]
+        changed = len(kept) != len(items)
+        if changed:
+            self.save(kept)
+        return changed
