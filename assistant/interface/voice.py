@@ -1,48 +1,38 @@
 from __future__ import annotations
 
-import base64
-import json
-import os
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from assistant.audio.contracts import VoiceTurnRequest
+from assistant.audio.gateway import AudioGateway
+from assistant.audio.providers import create_audio_gateway, create_stt_provider, create_tts_provider
 
 
 class VoiceInterface:
-    """Voice interface backed by Deepgram STT and Google TTS REST APIs."""
+    """Thin voice adapter that delegates turn processing to `AudioGateway`."""
+
+    def __init__(self, gateway: AudioGateway | None = None) -> None:
+        self.gateway = gateway or create_audio_gateway()
+        self._stt = self.gateway.stt
+        self._tts = self.gateway.tts
 
     def transcribe(self, audio_bytes: bytes) -> str:
-        key = os.getenv("DEEPGRAM_API_KEY", "")
-        if not key:
-            raise RuntimeError("DEEPGRAM_API_KEY not configured")
-
-        query = urlencode({"model": "nova-2", "smart_format": "true"})
-        req = Request(
-            f"https://api.deepgram.com/v1/listen?{query}",
-            data=audio_bytes,
-            headers={"Authorization": f"Token {key}", "Content-Type": "audio/wav"},
-            method="POST",
-        )
-        with urlopen(req, timeout=30) as resp:  # nosec
-            data = json.loads(resp.read().decode("utf-8"))
-        return data["results"]["channels"][0]["alternatives"][0]["transcript"]
+        return self._stt.transcribe(audio_bytes)
 
     def speak(self, text: str) -> bytes:
-        key = os.getenv("GOOGLE_TTS_API_KEY", "")
-        if not key:
-            raise RuntimeError("GOOGLE_TTS_API_KEY not configured")
+        return self._tts.synthesize(text)
 
-        req = Request(
-            f"https://texttospeech.googleapis.com/v1/text:synthesize?key={key}",
-            data=json.dumps(
-                {
-                    "input": {"text": text},
-                    "voice": {"languageCode": "en-US", "name": "en-US-Standard-C"},
-                    "audioConfig": {"audioEncoding": "MP3"},
-                }
-            ).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
+    def handle_audio(self, *, session_id: str, audio_bytes: bytes, target_device_id: str | None = None) -> dict:
+        result = self.gateway.process_turn(
+            VoiceTurnRequest(
+                session_id=session_id,
+                audio_bytes=audio_bytes,
+                target_device_id=target_device_id,
+            )
         )
-        with urlopen(req, timeout=30) as resp:  # nosec
-            data = json.loads(resp.read().decode("utf-8"))
-        return base64.b64decode(data["audioContent"])
+        return result.to_dict()
+
+    def close_session(self, session_id: str) -> dict[str, object]:
+        state = self.gateway.close_session(session_id)
+        return {
+            "session_id": state.session_id,
+            "state": state.stage.value,
+            "history": list(state.history),
+        }

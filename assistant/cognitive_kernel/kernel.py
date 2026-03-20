@@ -13,10 +13,11 @@ from assistant.learning.experience_store import ExperienceStore
 
 class CognitiveKernel:
     """
-    Real cognitive kernel.
+    Runtime cognitive worker used by the supervisor-owned execution path.
 
     It does not replace shadow observation.
-    It uses it while already governing the main execution flow.
+    It executes scheduling/execution work under the supervisor-owned architecture
+    and must not be treated as an alternative sovereign executive core.
     """
 
     def __init__(

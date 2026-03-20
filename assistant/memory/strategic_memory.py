@@ -1,51 +1,16 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, field
-import json
+from datetime import datetime, timezone
 import math
-import os
-import sqlite3
-import time
 
-
-@dataclass
-class StrategyRecord:
-    query: str
-    skill: str
-    plan_steps: list[str]
-    estimated_cost: float
-    success_probability: float
-    timestamp: float = field(default_factory=time.time)
+from assistant.memory.contracts import MemoryKind, MemoryRecord, new_memory_id
+from assistant.persistence.sqlite_store import SQLiteStore
 
 
 class StrategicMemory:
-    def __init__(self) -> None:
-        self.database_url = os.getenv("MEMORY_DATABASE_URL", "sqlite:///assistant_memory.db")
-        self._init_schema()
-
-    def _init_schema(self) -> None:
-        if self.database_url.startswith("sqlite:///"):
-            path = self.database_url.removeprefix("sqlite:///")
-            with sqlite3.connect(path) as conn:
-                conn.execute(
-                    "CREATE TABLE IF NOT EXISTS strategic_memory (id INTEGER PRIMARY KEY AUTOINCREMENT, record TEXT NOT NULL)"
-                )
-                conn.commit()
-            return
-        if self.database_url.startswith("postgres://") or self.database_url.startswith("postgresql://"):
-            try:
-                import psycopg  # type: ignore
-            except Exception as exc:  # pragma: no cover
-                raise RuntimeError("PostgreSQL backend requires psycopg package") from exc
-            with psycopg.connect(self.database_url) as conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        "CREATE TABLE IF NOT EXISTS strategic_memory (id SERIAL PRIMARY KEY, record JSONB NOT NULL)"
-                    )
-                    conn.commit()
-            return
-        raise ValueError(f"Unsupported MEMORY_DATABASE_URL: {self.database_url}")
+    def __init__(self, store: SQLiteStore | None = None) -> None:
+        self.store = store or SQLiteStore("assistant_memory.db", "strategic_memory")
 
     def _tokens(self, text: str) -> Counter:
         return Counter(text.lower().split())
@@ -60,48 +25,39 @@ class StrategicMemory:
             return 0.0
         return dot / (norm_a * norm_b)
 
-    def save_strategy(self, strategy: dict) -> None:
-        rec = StrategyRecord(
-            query=strategy.get("query", ""),
-            skill=strategy.get("skill", ""),
-            plan_steps=strategy.get("plan_steps", []),
-            estimated_cost=float(strategy.get("estimated_cost", 0)),
-            success_probability=float(strategy.get("success_probability", 0)),
+    def save_strategy(self, strategy: dict) -> MemoryRecord:
+        query = strategy.get("query", "")
+        record = MemoryRecord(
+            memory_id=strategy.get("memory_id", new_memory_id("strategy")),
+            user_id=str(strategy.get("user_id", "default-user")),
+            memory_kind=MemoryKind.STRATEGIC,
+            content={
+                "query": query,
+                "skill": strategy.get("skill", ""),
+                "plan_steps": list(strategy.get("plan_steps", [])),
+                "estimated_cost": float(strategy.get("estimated_cost", 0.0)),
+                "success_probability": float(strategy.get("success_probability", 0.0)),
+            },
+            utility_score=float(strategy.get("utility_score", 0.8)),
+            recency_score=float(strategy.get("recency_score", 1.0)),
+            created_at=str(strategy.get("created_at", datetime.now(timezone.utc).isoformat())),
+            expires_at=strategy.get("expires_at"),
+            tags=tuple(strategy.get("tags", ["strategic", strategy.get("skill", "unknown")])),
+            source=str(strategy.get("source", "strategic_memory")),
+            metadata=dict(strategy.get("metadata", {})),
         )
-        payload = json.dumps(rec.__dict__, default=str)
-        if self.database_url.startswith("sqlite:///"):
-            path = self.database_url.removeprefix("sqlite:///")
-            with sqlite3.connect(path) as conn:
-                conn.execute("INSERT INTO strategic_memory (record) VALUES (?)", (payload,))
-                conn.commit()
-            return
-
-        import psycopg  # type: ignore
-        with psycopg.connect(self.database_url) as conn:
-            with conn.cursor() as cur:
-                cur.execute("INSERT INTO strategic_memory (record) VALUES (%s)", (payload,))
-                conn.commit()
+        self.store.upsert(record.memory_id, record.to_dict())
+        return record
 
     def _all(self) -> list[dict]:
-        if self.database_url.startswith("sqlite:///"):
-            path = self.database_url.removeprefix("sqlite:///")
-            with sqlite3.connect(path) as conn:
-                rows = conn.execute("SELECT record FROM strategic_memory ORDER BY id ASC").fetchall()
-            return [json.loads(r[0]) for r in rows]
-
-        import psycopg  # type: ignore
-        with psycopg.connect(self.database_url) as conn:
-            with conn.cursor() as cur:
-                cur.execute("SELECT record FROM strategic_memory ORDER BY id ASC")
-                rows = cur.fetchall()
-        return [r[0] if isinstance(r[0], dict) else json.loads(r[0]) for r in rows]
+        return self.store.all()
 
     def best_for(self, query: str) -> dict | None:
         records = self._all()
         if not records:
             return None
         qv = self._tokens(query)
-        return max(records, key=lambda s: self._cosine(qv, self._tokens(s.get("query", ""))))
+        return max(records, key=lambda s: self._cosine(qv, self._tokens(s.get("content", {}).get("query", s.get("query", "")))))
 
     def history(self, limit: int = 20) -> list[dict]:
         try:

@@ -1,3 +1,6 @@
+from assistant.cognitive_kernel.execution_engine import KernelExecutionEngine
+from assistant.cognitive_kernel.kernel import CognitiveKernel
+from assistant.cognitive_kernel.scheduler import KernelScheduler
 from assistant.core.pipeline_service import PipelineService
 from assistant.home.command_dispatcher import HomeCommandDispatcher
 from assistant.home.device_registry import DeviceRegistry
@@ -39,13 +42,27 @@ def test_audio_pipeline_updates_device():
         home_skill_bridge=bridge,
     )
 
+    kernel = CognitiveKernel(
+        scheduler=KernelScheduler(
+            supervisor_kernel=None,
+            intent_detector=MockIntentDetector(),
+            planner=MockPlanner(),
+        ),
+        execution_engine=KernelExecutionEngine(
+            action_service=action_service,
+            reflection_engine=MockReflectionEngine(),
+            tts_provider=MockTTS(),
+        ),
+    )
+
     pipeline = PipelineService(
         stt_provider=MockSTT(),
-        intent_detector=MockIntentDetector(),
-        planner=MockPlanner(),
-        action_service=action_service,
-        reflection_engine=MockReflectionEngine(),
+        intent_detector=None,
+        planner=None,
+        action_service=None,
+        reflection_engine=None,
         tts_provider=MockTTS(),
+        cognitive_kernel=kernel,
     )
 
     pipeline.handle_audio(b"audio", "light-kitchen-01")

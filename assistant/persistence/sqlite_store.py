@@ -10,13 +10,6 @@ from typing import Any
 class SQLiteStore:
     """
     Minimal SQLite-backed key-value/event store.
-
-    Schema:
-        records(
-            store_name TEXT,
-            record_id TEXT,
-            payload TEXT
-        )
     """
 
     def __init__(self, db_path: str | Path, store_name: str) -> None:
@@ -94,7 +87,7 @@ class SQLiteStore:
                     SELECT payload
                     FROM records
                     WHERE store_name = ?
-                    ORDER BY record_id
+                    ORDER BY rowid
                     """,
                     (self.store_name,),
                 ).fetchall()
@@ -113,3 +106,15 @@ class SQLiteStore:
                 )
                 conn.commit()
                 return cursor.rowcount > 0
+
+    def clear(self) -> None:
+        with self._lock:
+            with self._connect() as conn:
+                conn.execute(
+                    """
+                    DELETE FROM records
+                    WHERE store_name = ?
+                    """,
+                    (self.store_name,),
+                )
+                conn.commit()

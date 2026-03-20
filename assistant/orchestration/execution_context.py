@@ -42,15 +42,19 @@ class NormalizedRequest:
 
 
 @dataclass(slots=True, frozen=True)
-class MissionClassification:
+class MissionClassificationResult:
     mission_type: MissionType
     confidence: float
     entities: dict[str, Any]
     risk_level: int
+    reasoning_trace: list[str] = field(default_factory=list)
+
+
+MissionClassification = MissionClassificationResult
 
 
 @dataclass(slots=True, frozen=True)
-class ExecutionPolicy:
+class ExecutionPolicyDecision:
     mission_type: MissionType
     selected_agents: list[str]
     allowed_tools: list[str]
@@ -62,6 +66,9 @@ class ExecutionPolicy:
     authorization_reason: str
     authorization_scope: str
     authorization_reversible: str
+
+
+ExecutionPolicy = ExecutionPolicyDecision
 
 
 @dataclass(slots=True, frozen=True)
@@ -78,10 +85,12 @@ class AgentTask:
     task_id: str
     step_id: int
     agent_id: str
+    role: str
     objective: str
     requested_tools: list[str]
     allowed_tools: list[str]
     expected_output: str
+    depends_on: list[str] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -89,6 +98,7 @@ class AgentTask:
 class AgentTaskResult:
     task_id: str
     agent_id: str
+    role: str
     success: bool
     content: str
     payload: dict[str, Any]
@@ -102,32 +112,86 @@ class ReflectionResult:
 
 
 @dataclass(slots=True, frozen=True)
-class MemoryUpdateDecision:
+class VerificationResult:
+    passed: bool
+    completeness_score: float
+    missing_requirements: list[str]
+    rationale: str
+
+
+@dataclass(slots=True, frozen=True)
+class ToolExecutionRequest:
+    request_id: str
+    tool_name: str
+    invoked_by: str
+    input_payload: dict[str, Any]
+    risk_level: int
+    authorization_context: dict[str, Any]
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(slots=True, frozen=True)
+class ToolExecutionResult:
+    success: bool
+    tool_name: str
+    result: Any | None
+    error_code: str | None
+    error_message: str | None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(slots=True, frozen=True)
+class MemoryWriteDecision:
     scope: MemoryScope
     should_persist: bool
     records: list[dict[str, Any]]
+    reason: str = ""
+
+
+MemoryUpdateDecision = MemoryWriteDecision
+
+
+@dataclass(slots=True, frozen=True)
+class AuditEntry:
+    event: str
+    details: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
 class ExecutionContext:
     request: NormalizedRequest
-    classification: MissionClassification | None = None
-    policy: ExecutionPolicy | None = None
+    classification: MissionClassificationResult | None = None
+    policy: ExecutionPolicyDecision | None = None
     authorization_decision: AuthorizationDecision | None = None
     plan_steps: list[PlanStep] = field(default_factory=list)
+    plan_metadata: dict[str, Any] = field(default_factory=dict)
     agent_tasks: list[AgentTask] = field(default_factory=list)
     task_results: list[AgentTaskResult] = field(default_factory=list)
     reflection_result: ReflectionResult | None = None
-    memory_update: MemoryUpdateDecision | None = None
+    verification_result: VerificationResult | None = None
+    memory_update: MemoryWriteDecision | None = None
+    retrieved_memories: list[dict[str, Any]] = field(default_factory=list)
+    profile_preferences: dict[str, str] = field(default_factory=dict)
+    conversation_context: list[dict[str, Any]] = field(default_factory=list)
+    strategic_hint: dict[str, Any] | None = None
+    tool_requests: list[ToolExecutionRequest] = field(default_factory=list)
+    tool_results: list[ToolExecutionResult] = field(default_factory=list)
+    assembled_result: dict[str, Any] | None = None
     final_response: str | None = None
     output_envelope: dict[str, Any] | None = None
     audit_log: list[str] = field(default_factory=list)
+    audit_entries: list[AuditEntry] = field(default_factory=list)
+    memory_write_allowed: bool = False
+    tool_execution_allowed: bool = False
+    requires_confirmation: bool = False
+    requires_approval: bool = False
 
-    def add_audit(self, message: str) -> None:
+    def add_audit(self, message: str, **details: Any) -> None:
         cleaned = message.strip()
         if not cleaned:
             raise ValueError("Audit message cannot be empty.")
         self.audit_log.append(cleaned)
+        self.audit_entries.append(AuditEntry(event=cleaned, details=details))
 
     def latest_result_for_agent(self, agent_id: str) -> AgentTaskResult | None:
         for result in reversed(self.task_results):
